@@ -1,13 +1,9 @@
 # shellcheck shell=bash
-# Source this from ~/.bashrc or ~/.zshrc (after Gazebo's own setup file):
+# Source this from ~/.bashrc or ~/.zshrc, after Gazebo's own setup file:
 #   source /path/to/gz-harmonic-wsl2-gpu/scripts/gpu-env.sh
 # It makes OpenGL programs on WSL2 render on the Windows GPU instead of the CPU.
 # Optional: set GZ_WSL_GPU_ADAPTER (e.g. NVIDIA, AMD, Intel) before sourcing to
 # pick a GPU on machines with more than one.
-# Optional: set GZ_WSL_GPU_PRELOAD_ALL=1 before sourcing to preload the D3D12
-# library into every program instead of only the gz shell function. Use this when
-# something else starts Gazebo for you (PX4's make targets, ROS launch files,
-# scripts), because those never go through the shell function.
 
 if [ -e /dev/dxg ] && [ -e /usr/lib/wsl/lib/libd3d12core.so ]; then
   # Mesa falls back to llvmpipe (software) here unless told to use its D3D12 driver.
@@ -16,17 +12,19 @@ if [ -e /dev/dxg ] && [ -e /usr/lib/wsl/lib/libd3d12core.so ]; then
 
   # With the D3D12 driver, gz sim segfaults on exit (status 139): Mesa unloads
   # libd3d12core.so while one of that library's threads is still alive. Preloading
-  # the library keeps it mapped. Scoped to gz so nothing else gets the preload.
-  if [ "${GZ_WSL_GPU_PRELOAD_ALL:-0}" = 1 ]; then
-    case ":${LD_PRELOAD:-}:" in
-      *:/usr/lib/wsl/lib/libd3d12core.so:*) ;;
-      *) export LD_PRELOAD="/usr/lib/wsl/lib/libd3d12core.so${LD_PRELOAD:+:$LD_PRELOAD}" ;;
-    esac
+  # the library into gz keeps it mapped. ../shim/gz does that; putting it first on
+  # PATH means every `gz` call gets it, including ones made by PX4 or ROS.
+  if [ -n "${ZSH_VERSION:-}" ]; then
+    eval '_gz_wsl_gpu_src=${(%):-%x}'
   else
-    gz() {
-      LD_PRELOAD="/usr/lib/wsl/lib/libd3d12core.so${LD_PRELOAD:+:$LD_PRELOAD}" command gz "$@"
-    }
+    _gz_wsl_gpu_src=${BASH_SOURCE[0]}
   fi
+  _gz_wsl_gpu_shim=$(cd "$(dirname "$_gz_wsl_gpu_src")/../shim" && pwd)
+  case ":$PATH:" in
+    "$_gz_wsl_gpu_shim":*) ;;
+    *) export PATH="$_gz_wsl_gpu_shim:$PATH" ;;
+  esac
+  unset _gz_wsl_gpu_src _gz_wsl_gpu_shim
 else
   echo "gpu-env.sh: WSL GPU passthrough not found (/dev/dxg or libd3d12core.so missing); leaving software rendering on" >&2
 fi

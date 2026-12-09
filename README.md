@@ -69,16 +69,23 @@ Then run Gazebo with `gz sim --render-engine ogre2 <world>`.
 | `GZ_WS` | `build-gz-rendering.sh` | `~/gz_harmonic_ws` |
 | `COLCON` | `build-gz-rendering.sh` | `colcon` on `PATH` |
 | `GZ_WSL_GPU_ADAPTER` | `gpu-env.sh` | unset (Mesa picks); e.g. `NVIDIA` |
-| `GZ_WSL_GPU_PRELOAD_ALL` | `gpu-env.sh` | `0`; set to `1` when something else launches Gazebo |
 
 ## Things to know
 
 - **`gpu-env.sh` changes every OpenGL program** started from that shell, not only
   Gazebo. To run one program in software again: `GALLIUM_DRIVER=llvmpipe <program>`.
-- **The exit-crash fix is a shell function by default.** Anything that starts
-  `gz` as a child process (PX4's `make` targets, ROS launch files, `timeout`,
-  scripts) bypasses it. Set `GZ_WSL_GPU_PRELOAD_ALL=1` before sourcing
-  `gpu-env.sh` to cover those.
+- **The exit-crash fix is a small `gz` wrapper** (`shim/gz`) that `gpu-env.sh`
+  puts first on `PATH`. It preloads `libd3d12core.so` into Gazebo only, and it
+  also applies when something else starts `gz` for you (PX4's `make` targets,
+  ROS launch files, scripts). Source `gpu-env.sh` after Gazebo's setup file so
+  the wrapper stays first on `PATH`.
+- **Do not preload `libd3d12core.so` into everything** (a global `LD_PRELOAD`).
+  It breaks PX4 SITL: PX4's worker threads fail to start
+  (`failed to create thread for wq:... Invalid argument`).
+- **PX4 SITL:** PX4 picks the engine from `PX4_GZ_SIM_RENDER_ENGINE`, so run
+  `PX4_GZ_SIM_RENDER_ENGINE=ogre2 make px4_sitl gz_x500`.
+- **A display must be set** (`DISPLAY`, which WSLg normally provides). With none,
+  `ogre2` crashes while starting, before `ogre2.log` is written.
 - **Vulkan is off** in the OGRE build; the engine uses OpenGL 3+ through D3D12.
 - If `ogre2` does not load, read `~/.gz/rendering/ogre2.log`. If it was never
   built, search for `Looking for OGRE` in
@@ -87,9 +94,17 @@ Then run Gazebo with `gz sim --render-engine ogre2 <world>`.
 ## Tested on
 
 One machine: Kali Rolling 2026.3 on WSL2 (kernel 6.18), GCC 16.2, CMake 4.3,
-Mesa 26.1, OGRE-Next 2.3.3, gz-rendering 8.3, NVIDIA RTX 3080 Ti. The headless
-server with a camera sensor is what was verified; the GUI window was not.
-Reports from other distros and GPUs are welcome.
+Mesa 26.1, OGRE-Next 2.3.3, gz-rendering 8.3, gz-sim 8.15, NVIDIA RTX 3080 Ti.
+
+What was verified there, all on the GPU with clean exits:
+
+- the headless server with a camera sensor (`scripts/check.sh`);
+- the Gazebo GUI rendering its 3D view with `ogre2`;
+- PX4 SITL (`make px4_sitl gz_x500_mono_cam`, PX4 v1.18 development branch):
+  takeoff, hover, land and disarm, with the simulated camera publishing.
+
+The GUI and PX4 runs used a virtual X display (Xvfb), not a window on the
+Windows desktop through WSLg. Reports from other distros and GPUs are welcome.
 
 ## License
 

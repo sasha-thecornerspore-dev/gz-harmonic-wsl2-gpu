@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Stand-in for `gz` that gpu-env.sh puts first on PATH. It starts the real gz
+# with libd3d12core.so preloaded, which stops gz sim segfaulting on exit with
+# Mesa's D3D12 driver. Being a real file on PATH (not a shell function), it also
+# covers Gazebo started by other programs: PX4's make targets, ROS launch files,
+# scripts. The preload is limited to gz on purpose: preloading it into every
+# program breaks PX4 SITL (its worker threads fail to start).
+self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+real=
+IFS=: read -ra path_dirs <<< "$PATH"
+for d in "${path_dirs[@]}"; do
+  [ -z "$d" ] && continue
+  [ "$(cd "$d" 2>/dev/null && pwd)" = "$self_dir" ] && continue
+  if [ -x "$d/gz" ]; then real="$d/gz"; break; fi
+done
+if [ -z "$real" ]; then
+  echo "gz (gz-harmonic-wsl2-gpu shim): no real gz found on PATH" >&2
+  exit 127
+fi
+lib=/usr/lib/wsl/lib/libd3d12core.so
+case ":${LD_PRELOAD:-}:" in
+  *":$lib:"*) ;;
+  *) export LD_PRELOAD="$lib${LD_PRELOAD:+:$LD_PRELOAD}" ;;
+esac
+exec "$real" "$@"

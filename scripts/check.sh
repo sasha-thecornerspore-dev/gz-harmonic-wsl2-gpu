@@ -10,12 +10,8 @@ command -v gz >/dev/null || { echo "gz not found; source your Gazebo workspace s
 
 LOG="$HOME/.gz/rendering/ogre2.log"
 rm -f "$LOG"
-# "timeout" runs a new process, which would bypass the gz shell function from
-# gpu-env.sh, so export the function and call it through bash.
-export -f gz 2>/dev/null
-# shellcheck disable=SC2016
-WORLD="$HERE/../worlds/camera_check.sdf" timeout 120 bash -c \
-  'gz sim -s -r --iterations 300 --render-engine-server ogre2 "$WORLD"' >/dev/null 2>&1
+timeout 120 gz sim -s -r --iterations 300 --render-engine-server ogre2 \
+  "$HERE/../worlds/camera_check.sdf" >/dev/null 2>&1
 status=$?
 
 renderer="$(grep -m1 'GL_RENDERER' "$LOG" 2>/dev/null | sed 's/.*GL_RENDERER = //')"
